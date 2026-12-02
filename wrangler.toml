@@ -1,0 +1,14 @@
+# Worker「lan-hub-room」用のルート設定。
+# Workers の Git 連携はリポジトリのルートしか見ないため、ここに置いて
+# 実体 (lan-hub-room/src/index.js) を指す。Worker 名はこちらの name が正。
+name = "lan-hub-room"
+main = "lan-hub-room/src/index.js"
+compatibility_date = "2025-01-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]
