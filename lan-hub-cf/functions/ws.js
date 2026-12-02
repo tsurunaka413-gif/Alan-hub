@@ -17,5 +17,5 @@ export async function onRequest(context) {
   }
   // バインディングが無い場合の予備経路 (Worker の公開URLへ中継)
   const url = new URL(request.url);
-  return fetch('https://lan-hub-room.tsurunaka413.workers.dev/ws' + url.search, request);
+  return fetch('https://alan-hub.tsurunaka413.workers.dev/ws' + url.search, request);
 }

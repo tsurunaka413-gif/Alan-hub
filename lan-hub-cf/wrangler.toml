@@ -6,4 +6,4 @@ compatibility_date = "2025-01-01"
 # ここからはサービスバインディングで呼ぶ (Pages では DO を直接定義できないため)
 [[services]]
 binding = "ROOM"
-service = "lan-hub-room"
+service = "alan-hub"
