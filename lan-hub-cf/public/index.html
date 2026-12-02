@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LAN連携ハブ</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { background: #121417; color: #e8eaed; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 15px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+  header { padding: 14px 16px; background: #1c1f24; border-bottom: 1px solid #2c3038; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 20; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 700; }
+  header .dot { width: 10px; height: 10px; border-radius: 50%; background: #8a8f98; flex: none; }
+  header .dot.on { background: #2ea043; }
+  header .status { color: #9aa0a6; font-size: 13px; margin-left: auto; text-align: right; }
+  main { max-width: 880px; margin: 0 auto; padding: 14px 12px 40px; display: flex; flex-direction: column; gap: 14px; }
+  section { background: #1c1f24; border: 1px solid #2c3038; border-radius: 12px; padding: 14px; }
+  section h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  section h2 svg { flex: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 8px; }
+  label { color: #9aa0a6; font-size: 13px; }
+  input[type="text"], input[type="url"], select, textarea { background: #121417; color: #e8eaed; border: 1px solid #3a3f47; border-radius: 8px; padding: 9px 10px; font-size: 15px; min-height: 42px; }
+  textarea { width: 100%; min-height: 64px; resize: vertical; }
+  input[type="text"], input[type="url"] { flex: 1; min-width: 120px; }
+  button { background: #2f81f7; color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font-size: 15px; min-height: 42px; cursor: pointer; font-weight: 600; }
+  button.secondary { background: #30363d; color: #e8eaed; }
+  button.danger { background: #b62324; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:active { filter: brightness(1.15); }
+  .hint { color: #9aa0a6; font-size: 13px; margin-top: 8px; }
+  .badge { background: #30363d; border-radius: 999px; padding: 2px 10px; font-size: 13px; color: #e8eaed; }
+  .badge.blue { background: #1f3a5f; color: #a8c7fa; }
+  ul.peers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  ul.peers li { display: flex; align-items: center; gap: 8px; background: #121417; border: 1px solid #2c3038; border-radius: 8px; padding: 9px 12px; }
+  .pdot { width: 9px; height: 9px; border-radius: 50%; background: #8a8f98; flex: none; }
+  .pdot.on { background: #2ea043; }
+  .pdot.mid { background: #d29922; }
+  .peer-state { margin-left: auto; color: #9aa0a6; font-size: 13px; }
+  #drop { border: 2px dashed #3a3f47; border-radius: 10px; padding: 22px 12px; text-align: center; color: #9aa0a6; margin-top: 10px; }
+  #drop.over { border-color: #2f81f7; color: #e8eaed; background: #182233; }
+  .progress { height: 8px; background: #121417; border-radius: 4px; overflow: hidden; margin-top: 6px; border: 1px solid #2c3038; }
+  .progress > div { height: 100%; background: #2ea043; width: 0%; transition: width .15s; }
+  .transfer { background: #121417; border: 1px solid #2c3038; border-radius: 8px; padding: 9px 12px; margin-top: 8px; font-size: 14px; }
+  .transfer a { color: #a8c7fa; font-weight: 700; }
+  ul.plain { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  ul.plain li { background: #121417; border: 1px solid #2c3038; border-radius: 8px; padding: 9px 12px; word-break: break-all; }
+  video.cam { width: 100%; max-width: 420px; background: #000; border-radius: 10px; display: block; }
+  .camgrid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+  .cambox { flex: 1 1 260px; max-width: 440px; }
+  .cambox .cap { font-size: 13px; color: #9aa0a6; margin-bottom: 4px; }
+  #stage { position: relative; background: #0d2b1d; border: 1px solid #2c3038; border-radius: 10px; min-height: 320px; padding: 14px; overflow: hidden; }
+  #stageMemo { font-size: 26px; font-weight: 700; white-space: pre-wrap; word-break: break-word; min-height: 40px; }
+  #stageBox { position: relative; height: 150px; margin-top: 12px; background: #123524; border-radius: 8px; overflow: hidden; }
+  #cursorDot { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #f2c94c; left: 50%; top: 50%; transform: translate(-50%, -50%); transition: left .12s, top .12s, box-shadow .12s; }
+  #cursorDot.pulse { box-shadow: 0 0 0 14px rgba(242,201,76,.35); }
+  #stageVideo { width: 100%; margin-top: 12px; background: #000; border-radius: 8px; display: none; }
+  #stageImage { max-width: 100%; margin-top: 12px; border-radius: 8px; display: none; }
+  #stageLink { margin-top: 10px; word-break: break-all; }
+  #stageLink a { color: #a8c7fa; }
+  .pad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 48px); gap: 6px; justify-content: center; margin: 8px 0; }
+  .pad button { min-height: 48px; padding: 0; font-size: 18px; background: #30363d; }
+  .pad .sp { visibility: hidden; }
+  #log { font-size: 13px; color: #9aa0a6; max-height: 180px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(80px); background: #30363d; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: all .25s; z-index: 50; max-width: 92vw; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .err { color: #f28b82; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="wsDot"></span>
+  <h1>LAN連携ハブ</h1>
+  <div class="status" id="hdrStatus">接続中…</div>
+</header>
+<main>
+  <section>
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a8c7fa" stroke-width="2"><path d="M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1.4" fill="#a8c7fa"/></svg>接続</h2>
+    <div class="row">
+      <label for="myName">自分の名前</label>
+      <input type="text" id="myName" maxlength="32">
+      <button class="secondary" id="nameApply">名前を変更</button>
+    </div>
+    <div class="row">
+      <span>同じWi-Fiの部屋（自動）:</span>
+      <span class="badge blue" id="ipRoomLabel">—</span>
+      <button class="secondary" id="joinAuto">この部屋に入る</button>
+    </div>
+    <div class="row">
+      <label for="roomInput">部屋コード</label>
+      <input type="text" id="roomInput" placeholder="4桁コード or 好きな部屋名" maxlength="32">
+      <button id="joinBtn">参加</button>
+    </div>
+    <div class="row">
+      <span>現在の部屋:</span><span class="badge" id="curRoom">未参加</span>
+      <span>参加中:</span><span class="badge" id="peerCount">0人</span>
+      <button class="secondary" id="copyInvite">招待リンクをコピー</button>
+    </div>
+    <div class="hint">同じWi-Fi（同じ接続元IP）の端末には同じ部屋が自動で提案されます。別の部屋で合わせたい時は、同じコードを入力してください。招待リンク（?room=コード）を開くと自動でその部屋に入ります。</div>
+  </section>
+
+  <section>
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a8c7fa" stroke-width="2"><rect x="3" y="4" width="7" height="12" rx="1.5"/><rect x="14" y="8" width="7" height="12" rx="1.5"/></svg>部屋の端末</h2>
+    <ul class="peers" id="peerList"><li><span class="peer-state" style="margin:0">まだ誰もいません</span></li></ul>
+    <div class="row" style="margin-top:10px">
+      <label for="targetSel">送信先</label>
+      <select id="targetSel"><option value="all">全員</option></select>
+    </div>
+  </section>
+
+  <section>
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a8c7fa" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>ファイル転送</h2>
+    <div class="row">
+      <input type="file" id="fileInput" multiple style="flex:1; min-height:42px; padding:8px; background:#121417; border:1px solid #3a3f47; border-radius:8px;">
+      <button id="sendFileBtn">送信</button>
+    </div>
+    <div id="drop">ここにファイルをドラッグ＆ドロップしても送れます</div>
+    <div class="hint">ファイルはサーバーを通らず、端末同士で直接送ります（P2P）。相手が「P2P接続済み」になってから送ってください。</div>
+    <div id="transferLog"></div>
+  </section>
+
+  <section>
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a8c7fa" stroke-width="2"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/></svg>クリップボード共有</h2>
+    <textarea id="clipInput" placeholder="送りたいテキストやURLを入力"></textarea>
+    <div class="row">
+      <button id="sendClipBtn">送る</button>
+      <button class="secondary" id="readClipBtn">今のクリップボードを読む</button>
+    </div>
+    <div class="err" id="clipErr"></div>
+    <div class="hint">受け取ったもの</div>
+    <ul class="plain" id="clipList"><li style="color:#9aa0a6">まだありません</li></ul>
+  </section>
+
+  <section>
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a8c7fa" stroke-width="2"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10l5-2.5v9L16 14"/></svg>カメラ中継</h2>
+    <div class="row">
+      <button id="camStartBtn">カメラ開始</button>
+      <button class="danger" id="camStopBtn" disabled>カメラ停止</button>
+    </div>
+    <div class="hint">iOSのSafariでは「画面共有」はできないため、中継できるのはカメラ映像だけです。カメラ映像は端末同士で直接流れます。</div>
+    <div class="err" id="camErr"></div>
+    <div class="camgrid" id="camGrid"></div>
+  </section>
+
+  <section>
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a8c7fa" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/></svg>ステージ（この端末の画面）</h2>
+    <div id="stage">
+      <div id="stageMemo">相手からのメモや操作がここに表示されます</div>
+      <div id="stageBox"><div id="cursorDot"></div></div>
+      <video id="stageVideo" controls playsinline></video>
+      <img id="stageImage" alt="相手から送られた画像">
+      <div id="stageLink"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a8c7fa" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>リモコン（送信先の端末を操作）</h2>
+    <div class="hint" style="margin:0 0 8px">上の「送信先」で選んだ端末（全員も可）のステージを操作します。</div>
+    <div class="pad">
+      <span class="sp"></span><button data-cursor="0,-1" aria-label="上">↑</button><span class="sp"></span>
+      <button data-cursor="-1,0" aria-label="左">←</button><button id="cursorClickBtn" aria-label="クリック">●</button><button data-cursor="1,0" aria-label="右">→</button>
+      <span class="sp"></span><button data-cursor="0,1" aria-label="下">↓</button><span class="sp"></span>
+    </div>
+    <div class="row">
+      <input type="text" id="remoteMemo" placeholder="ステージに表示するメモ">
+      <button id="remoteMemoBtn">メモを送る</button>
+    </div>
+    <div class="row">
+      <input type="url" id="remoteUrl" placeholder="URL（.mp4 / 画像 / Webページ）">
+      <button id="remoteUrlBtn">URLを開く</button>
+    </div>
+    <div class="row">
+      <span>ステージ動画:</span>
+      <button class="secondary" id="remotePlayBtn">再生</button>
+      <button class="secondary" id="remotePauseBtn">一時停止</button>
+      <span>スクロール:</span>
+      <button class="secondary" id="remoteScrollUpBtn">上</button>
+      <button class="secondary" id="remoteScrollDownBtn">下</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>ログ</h2>
+    <div id="log"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<input type="file" id="hiddenDropInput" multiple hidden>
+
+<script>
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var myId = null;
+var myName = '';
+var ipRoom = '';
+var currentRoom = '';
+/* Pages版: 部屋は接続前に決めてURLで渡す。'__auto' はサーバー側で接続元IPから部屋名を決める合図 */
+var desiredRoom = (function () {
+  var q = new URLSearchParams(location.search).get('room');
+  if (q) return q.trim().toLowerCase().slice(0, 32);
+  return '__auto';
+})();
+var ws = null;
+var wsOpen = false;
+var reconnectTimer = null;
+var heartbeatTimer = null;
+var peers = new Map();
+var incomingFiles = new Map();
+var localStream = null;
+var camSenders = [];
+var transferSeq = 0;
+
+function log(msg) {
+  var el = $('log');
+  el.textContent = '[' + new Date().toLocaleTimeString('ja-JP') + '] ' + msg + '\n' + el.textContent;
+}
+var toastTimer = null;
+function toast(msg) {
+  var t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function fmtSize(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+function autoName() {
+  var ua = navigator.userAgent || '';
+  var kind = '端末';
+  if (/iPad/.test(ua)) kind = 'iPad';
+  else if (/iPhone/.test(ua)) kind = 'iPhone';
+  else if (/Android/.test(ua)) kind = 'Android';
+  else if (/Macintosh/.test(ua)) kind = 'Mac';
+  else if (/Windows/.test(ua)) kind = 'Windows PC';
+  else if (/Linux/.test(ua)) kind = 'Linux';
+  return kind + '-' + Math.random().toString(36).slice(2, 4).toUpperCase();
+}
+myName = localStorage.getItem('lanhub_name') || autoName();
+$('myName').value = myName;
+
+/* ============ WebSocket ============ */
+function wsUrl() {
+  var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return proto + '//' + location.host + '/ws?room=' + encodeURIComponent(desiredRoom || '__auto');
+}
+function wsSend(obj) {
+  if (ws && wsOpen) {
+    try { ws.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
+  }
+  return false;
+}
+function connectWs() {
+  clearTimeout(reconnectTimer);
+  try { ws = new WebSocket(wsUrl()); } catch (e) { scheduleReconnect(); return; }
+  ws.onopen = function () {
+    wsOpen = true;
+    $('wsDot').classList.add('on');
+    log('サーバーに接続しました');
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(function () { wsSend({ type: 'ping' }); }, 25000);
+    // 部屋は接続URL (?room=) で指定済み。join は名前の登録として送る (サーバーが joined を返す)
+    wsSend({ type: 'join', room: desiredRoom, name: myName });
+  };
+  ws.onmessage = function (ev) {
+    var msg;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    handleWsMessage(msg);
+  };
+  ws.onclose = function () {
+    wsOpen = false;
+    $('wsDot').classList.remove('on');
+    $('hdrStatus').textContent = '切断（再接続中…）';
+    clearInterval(heartbeatTimer);
+    scheduleReconnect();
+  };
+  ws.onerror = function () { try { ws.close(); } catch (e) {} };
+}
+function scheduleReconnect() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(connectWs, 3000);
+}
+function joinRoom(room) {
+  room = (room || '').trim().toLowerCase().slice(0, 32);
+  if (!room) { toast('部屋コードを入力してください'); return; }
+  myName = $('myName').value.trim().slice(0, 32) || myName;
+  localStorage.setItem('lanhub_name', myName);
+  if (room === currentRoom && wsOpen) {
+    // 同じ部屋なら接続はそのまま。名前の登録だけ送り直す
+    wsSend({ type: 'join', room: room, name: myName });
+    return;
+  }
+  // Pages版: 部屋の変更 = 接続先URLが変わるので、切断して繋ぎ直す
+  desiredRoom = room;
+  peers.forEach(function (p, id) { closePeer(id); });
+  peers.clear();
+  currentRoom = '';
+  $('curRoom').textContent = '未参加';
+  renderPeers();
+  switchWs();
+}
+function switchWs() {
+  clearTimeout(reconnectTimer);
+  clearInterval(heartbeatTimer);
+  if (ws) {
+    var old = ws;
+    ws = null;
+    wsOpen = false;
+    old.onopen = null; old.onmessage = null; old.onclose = null; old.onerror = null;
+    try { old.close(); } catch (e) {}
+    $('wsDot').classList.remove('on');
+  }
+  connectWs();
+}
+function handleWsMessage(msg) {
+  if (msg.type === 'welcome') {
+    myId = msg.id;
+    ipRoom = msg.ipRoom || '';
+    $('ipRoomLabel').textContent = ipRoom || '—';
+    if (msg.room) {
+      // welcome の room が実際の部屋名 ('__auto' の場合はIPから決まった名前)
+      currentRoom = msg.room;
+      $('curRoom').textContent = currentRoom;
+    }
+    updateHeader();
+    return;
+  }
+  if (msg.type === 'joined') {
+    currentRoom = msg.room;
+    desiredRoom = msg.room;
+    $('curRoom').textContent = currentRoom;
+    log('部屋「' + currentRoom + '」に参加しました');
+    updateHeader();
+    return;
+  }
+  if (msg.type === 'peer-list') { syncPeers(msg.peers || []); return; }
+  if (msg.type === 'peer-joined') {
+    log((msg.peer && msg.peer.name ? msg.peer.name : '端末') + ' が参加しました');
+    return;
+  }
+  if (msg.type === 'peer-left') {
+    var p = peers.get(msg.id);
+    if (p) log(p.name + ' が退出しました');
+    closePeer(msg.id);
+    peers.delete(msg.id);
+    renderPeers();
+    return;
+  }
+  if (msg.type === 'offer' || msg.type === 'answer' || msg.type === 'ice') { handleSignal(msg); return; }
+  if (msg.type === 'relay') {
+    var payload = msg.payload;
+    if (payload && typeof payload === 'object') {
+      payload.from = msg.from;
+      payload.fromName = msg.fromName;
+      handleAppMessage(payload, msg.from);
+    }
+    return;
+  }
+}
+function updateHeader() {
+  var n = peers.size;
+  $('peerCount').textContent = currentRoom ? (n + 1) + '人' : '0人';
+  $('hdrStatus').textContent = currentRoom ? '部屋 ' + currentRoom + ' / ' + (n + 1) + '人参加中' : '未参加';
+}
+
+/* ============ WebRTC メッシュ ============ */
+function syncPeers(list) {
+  var seen = new Set();
+  list.forEach(function (info) {
+    if (info.id === myId) return;
+    seen.add(info.id);
+    var p = peers.get(info.id);
+    if (!p) { peers.set(info.id, createPeer(info.id, info.name)); }
+    else { p.name = info.name; }
+  });
+  [...peers.keys()].forEach(function (id) {
+    if (!seen.has(id)) { closePeer(id); peers.delete(id); }
+  });
+  renderPeers();
+  updateHeader();
+}
+function createPeer(peerId, name) {
+  var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  var p = {
+    id: peerId, name: name || peerId, pc: pc, dc: null,
+    makingOffer: false, ignoreOffer: false,
+    polite: myId > peerId, camBox: null,
+  };
+  pc.onicecandidate = function (ev) {
+    if (ev.candidate) wsSend({ type: 'ice', to: peerId, payload: ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate });
+  };
+  pc.onconnectionstatechange = function () { renderPeers(); };
+  pc.oniceconnectionstatechange = function () { renderPeers(); };
+  pc.onnegotiationneeded = async function () {
+    try {
+      p.makingOffer = true;
+      await pc.setLocalDescription();
+      wsSend({ type: 'offer', to: peerId, payload: pc.localDescription });
+    } catch (e) {} finally { p.makingOffer = false; }
+  };
+  pc.ondatachannel = function (ev) { setupDataChannel(p, ev.channel); };
+  pc.ontrack = function (ev) { showRemoteCamera(p, ev.streams[0] || new MediaStream([ev.track])); };
+  if (myId < peerId) {
+    setupDataChannel(p, pc.createDataChannel('hub'));
+  }
+  if (localStream) {
+    localStream.getTracks().forEach(function (track) {
+      camSenders.push({ peerId: peerId, sender: pc.addTrack(track, localStream) });
+    });
+  }
+  return p;
+}
+function setupDataChannel(p, dc) {
+  p.dc = dc;
+  dc.binaryType = 'arraybuffer';
+  try { dc.bufferedAmountLowThreshold = 256 * 1024; } catch (e) {}
+  dc.onopen = function () { log(p.name + ' とP2P接続しました'); renderPeers(); };
+  dc.onclose = function () { renderPeers(); };
+  dc.onmessage = function (ev) {
+    if (typeof ev.data === 'string') {
+      var obj;
+      try { obj = JSON.parse(ev.data); } catch (e) { return; }
+      obj.from = p.id;
+      if (!obj.fromName) obj.fromName = p.name;
+      handleAppMessage(obj, p.id);
+    } else {
+      handleFileChunk(p, ev.data);
+    }
+  };
+}
+function closePeer(peerId) {
+  var p = peers.get(peerId);
+  if (!p) return;
+  try { if (p.dc) p.dc.close(); } catch (e) {}
+  try { p.pc.close(); } catch (e) {}
+  if (p.camBox) { p.camBox.remove(); p.camBox = null; }
+  camSenders = camSenders.filter(function (s) { return s.peerId !== peerId; });
+  incomingFiles.delete(peerId);
+}
+async function handleSignal(msg) {
+  var p = peers.get(msg.from);
+  if (!p) { p = createPeer(msg.from, msg.fromName); peers.set(msg.from, p); renderPeers(); }
+  var pc = p.pc;
+  try {
+    if (msg.type === 'ice') {
+      try { await pc.addIceCandidate(msg.payload); } catch (e) {}
+      return;
+    }
+    if (msg.type === 'offer') {
+      var collision = p.makingOffer || pc.signalingState !== 'stable';
+      p.ignoreOffer = !p.polite && collision;
+      if (p.ignoreOffer) return;
+      if (collision) await pc.setLocalDescription({ type: 'rollback' });
+      await pc.setRemoteDescription(msg.payload);
+      await pc.setLocalDescription();
+      wsSend({ type: 'answer', to: msg.from, payload: pc.localDescription });
+    } else if (msg.type === 'answer') {
+      await pc.setRemoteDescription(msg.payload);
+    }
+  } catch (e) { log('シグナリングエラー: ' + e.message); }
+}
+function peerState(p) {
+  if (p.dc && p.dc.readyState === 'open') return 'on';
+  if (p.pc.connectionState === 'connected' || p.pc.connectionState === 'connecting') return 'mid';
+  if (p.dc && p.dc.readyState === 'connecting') return 'mid';
+  return 'off';
+}
+function renderPeers() {
+  var ul = $('peerList');
+  var sel = $('targetSel');
+  var prevTarget = sel.value;
+  if (peers.size === 0) {
+    ul.innerHTML = '<li><span class="peer-state" style="margin:0">まだ誰もいません</span></li>';
+  } else {
+    ul.innerHTML = '';
+    peers.forEach(function (p) {
+      var st = peerState(p);
+      var li = document.createElement('li');
+      li.innerHTML = '<span class="pdot ' + (st === 'on' ? 'on' : st === 'mid' ? 'mid' : '') + '"></span>' +
+        '<span>' + esc(p.name) + '</span>' +
+        '<span class="peer-state">' + (st === 'on' ? 'P2P接続済み' : st === 'mid' ? '接続中' : '未接続') + '</span>';
+      ul.appendChild(li);
+    });
+  }
+  sel.innerHTML = '<option value="all">全員</option>';
+  peers.forEach(function (p) {
+    var opt = document.createElement('option');
+    opt.value = p.id; opt.textContent = p.name;
+    sel.appendChild(opt);
+  });
+  if ([...sel.options].some(function (o) { return o.value === prevTarget; })) sel.value = prevTarget;
+  updateHeader();
+}
+function targetPeerIds() {
+  var v = $('targetSel').value;
+  if (v === 'all') return [...peers.keys()];
+  return peers.has(v) ? [v] : [];
+}
+function sendApp(peerId, obj) {
+  obj.fromName = myName;
+  var p = peers.get(peerId);
+  if (p && p.dc && p.dc.readyState === 'open') {
+    try { p.dc.send(JSON.stringify(obj)); return true; } catch (e) {}
+  }
+  return wsSend({ type: 'relay', to: peerId, payload: obj });
+}
+function sendAppAll(obj) { targetPeerIds().forEach(function (id) { sendApp(id, obj); }); }
+
+/* ============ アプリ層メッセージ ============ */
+function handleAppMessage(obj, fromId) {
+  if (!obj || !obj.kind) return;
+  var fromName = obj.fromName || '相手';
+  if (obj.kind === 'clip') { addReceivedClip(obj.text || '', fromName); toast(fromName + ' からテキストが届きました'); return; }
+  if (obj.kind === 'file-start') { startIncomingFile(fromId, obj); return; }
+  if (obj.kind === 'file-end') { finishIncomingFile(fromId, obj); return; }
+  if (obj.kind === 'remote') { applyRemote(obj, fromName); return; }
+}
+
+/* ============ ファイル転送 ============ */
+function transferEl(html) {
+  var div = document.createElement('div');
+  div.className = 'transfer';
+  div.innerHTML = html;
+  $('transferLog').prepend(div);
+  return div;
+}
+function waitDrain(dc) {
+  return new Promise(function (resolve) {
+    if (dc.bufferedAmount <= 1024 * 1024) { resolve(); return; }
+    var done = false;
+    var finish = function () { if (!done) { done = true; resolve(); } };
+    try { dc.addEventListener('bufferedamountlow', function h() { dc.removeEventListener('bufferedamountlow', h); finish(); }); } catch (e) {}
+    var iv = setInterval(function () {
+      if (dc.bufferedAmount <= 1024 * 1024 || dc.readyState !== 'open') { clearInterval(iv); finish(); }
+    }, 60);
+    setTimeout(function () { clearInterval(iv); finish(); }, 15000);
+  });
+}
+async function sendFileToPeer(peerId, file) {
+  var p = peers.get(peerId);
+  if (!p || !p.dc || p.dc.readyState !== 'open') {
+    log((p ? p.name : peerId) + ' とはP2P未接続のため ' + file.name + ' を送れませんでした');
+    toast('P2P接続済みの相手にだけファイルを送れます');
+    return;
+  }
+  var dc = p.dc;
+  var fid = 'f' + (++transferSeq) + '-' + Date.now().toString(36);
+  var el = transferEl('送信中: ' + esc(file.name) + ' (' + fmtSize(file.size) + ') → ' + esc(p.name) +
+    '<div class="progress"><div></div></div><span class="st">0%</span>');
+  var bar = el.querySelector('.progress > div');
+  var st = el.querySelector('.st');
+  try {
+    dc.send(JSON.stringify({ kind: 'file-start', id: fid, name: file.name, size: file.size, mime: file.type || 'application/octet-stream', fromName: myName }));
+    var CHUNK = 16 * 1024;
+    var offset = 0;
+    while (offset < file.size) {
+      await waitDrain(dc);
+      if (dc.readyState !== 'open') throw new Error('接続が切れました');
+      var buf = await file.slice(offset, offset + CHUNK).arrayBuffer();
+      dc.send(buf);
+      offset += buf.byteLength;
+      var pct = file.size ? Math.floor(offset / file.size * 100) : 100;
+      bar.style.width = pct + '%';
+      st.textContent = pct + '% (' + fmtSize(offset) + ' / ' + fmtSize(file.size) + ')';
+    }
+    if (file.size === 0) { bar.style.width = '100%'; st.textContent = '100%'; }
+    dc.send(JSON.stringify({ kind: 'file-end', id: fid, fromName: myName }));
+    st.textContent = '送信完了 (' + fmtSize(file.size) + ')';
+    log(file.name + ' を ' + p.name + ' に送りました');
+  } catch (e) {
+    st.textContent = '送信失敗: ' + e.message;
+    log('送信失敗 (' + file.name + '): ' + e.message);
+  }
+}
+async function sendFiles(files) {
+  var ids = targetPeerIds();
+  if (ids.length === 0) { toast('送信先の端末がいません'); return; }
+  if (!files || files.length === 0) { toast('ファイルを選んでください'); return; }
+  for (var f of files) { for (var id of ids) { await sendFileToPeer(id, f); } }
+}
+function startIncomingFile(fromId, obj) {
+  var p = peers.get(fromId);
+  var el = transferEl('受信中: ' + esc(obj.name || 'ファイル') + ' (' + fmtSize(obj.size || 0) + ') ← ' + esc(p ? p.name : '') +
+    '<div class="progress"><div></div></div><span class="st">0%</span>');
+  incomingFiles.set(fromId, {
+    id: obj.id, name: obj.name || 'ファイル', size: obj.size || 0,
+    mime: obj.mime || 'application/octet-stream', parts: [], received: 0, el: el,
+  });
+  log((p ? p.name : '相手') + ' から ' + (obj.name || 'ファイル') + ' の受信を開始');
+}
+function handleFileChunk(p, data) {
+  var st = incomingFiles.get(p.id);
+  if (!st) return;
+  var buf = data instanceof ArrayBuffer ? data : null;
+  if (!buf) return;
+  st.parts.push(buf);
+  st.received += buf.byteLength;
+  var bar = st.el.querySelector('.progress > div');
+  var label = st.el.querySelector('.st');
+  var pct = st.size ? Math.min(100, Math.floor(st.received / st.size * 100)) : 0;
+  if (bar) bar.style.width = pct + '%';
+  if (label) label.textContent = pct + '% (' + fmtSize(st.received) + ' / ' + fmtSize(st.size) + ')';
+}
+function finishIncomingFile(fromId, obj) {
+  var st = incomingFiles.get(fromId);
+  if (!st || st.id !== obj.id) return;
+  incomingFiles.delete(fromId);
+  var blob = new Blob(st.parts, { type: st.mime });
+  var url = URL.createObjectURL(blob);
+  var bar = st.el.querySelector('.progress > div');
+  var label = st.el.querySelector('.st');
+  if (bar) bar.style.width = '100%';
+  if (label) label.textContent = '受信完了 (' + fmtSize(blob.size) + ')';
+  var a = document.createElement('a');
+  a.href = url; a.download = st.name;
+  a.textContent = ' [保存] ' + st.name;
+  st.el.appendChild(a);
+  log(st.name + ' を受信しました (' + fmtSize(blob.size) + ')');
+  toast('ファイルが届きました: ' + st.name);
+}
+$('sendFileBtn').addEventListener('click', function () { sendFiles([...$('fileInput').files]); });
+var dropEl = $('drop');
+dropEl.addEventListener('click', function () { $('hiddenDropInput').click(); });
+$('hiddenDropInput').addEventListener('change', function (ev) { sendFiles([...ev.target.files]); ev.target.value = ''; });
+['dragenter', 'dragover'].forEach(function (t) { dropEl.addEventListener(t, function (ev) { ev.preventDefault(); dropEl.classList.add('over'); }); });
+['dragleave', 'drop'].forEach(function (t) { dropEl.addEventListener(t, function (ev) { ev.preventDefault(); dropEl.classList.remove('over'); }); });
+dropEl.addEventListener('drop', function (ev) { sendFiles(ev.dataTransfer ? [...ev.dataTransfer.files] : []); });
+['dragover', 'drop'].forEach(function (t) { document.addEventListener(t, function (ev) { ev.preventDefault(); }); });
+
+/* ============ クリップボード共有 ============ */
+function addReceivedClip(text, fromName) {
+  var ul = $('clipList');
+  if (ul.children.length === 1 && ul.children[0].style.color) ul.innerHTML = '';
+  var li = document.createElement('li');
+  var who = document.createElement('div');
+  who.style.cssText = 'color:#9aa0a6;font-size:12px';
+  who.textContent = fromName + ' から';
+  var span = document.createElement('span');
+  span.textContent = text;
+  var btn = document.createElement('button');
+  btn.className = 'secondary';
+  btn.textContent = 'コピー';
+  btn.style.marginLeft = '8px';
+  btn.addEventListener('click', function () { copyText(text); });
+  li.appendChild(who); li.appendChild(span); li.appendChild(btn);
+  ul.prepend(li);
+}
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { toast('コピーしました'); }, function () { fallbackCopy(text); });
+  } else { fallbackCopy(text); }
+}
+function fallbackCopy(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); toast('コピーしました'); } catch (e) { toast('コピーできませんでした'); }
+  ta.remove();
+}
+$('sendClipBtn').addEventListener('click', function () {
+  var text = $('clipInput').value;
+  if (!text) { toast('送るテキストを入力してください'); return; }
+  if (targetPeerIds().length === 0) { toast('送信先の端末がいません'); return; }
+  sendAppAll({ kind: 'clip', text: text });
+  log('テキストを送りました');
+  toast('送りました');
+});
+$('readClipBtn').addEventListener('click', function () {
+  $('clipErr').textContent = '';
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then(function (text) {
+      $('clipInput').value = text;
+      if (!text) $('clipErr').textContent = 'クリップボードが空でした。';
+    }, function () {
+      $('clipErr').textContent = 'クリップボードの読み取りが許可されませんでした（ブラウザの制限）。貼り付けで入力してください。';
+    });
+  } else {
+    $('clipErr').textContent = 'このブラウザではクリップボードの読み取りに対応していません。貼り付けで入力してください。';
+  }
+});
+
+/* ============ カメラ中継 ============ */
+function showLocalCamera() {
+  var grid = $('camGrid');
+  var box = $('localCamBox');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'cambox'; box.id = 'localCamBox';
+    box.innerHTML = '<div class="cap">自分のカメラ</div>';
+    var v = document.createElement('video');
+    v.className = 'cam'; v.id = 'localCamVideo';
+    v.autoplay = true; v.playsInline = true; v.muted = true;
+    box.appendChild(v);
+    grid.prepend(box);
+  }
+  $('localCamVideo').srcObject = localStream;
+}
+function showRemoteCamera(p, stream) {
+  if (!p.camBox) {
+    var box = document.createElement('div');
+    box.className = 'cambox';
+    box.innerHTML = '<div class="cap">' + esc(p.name) + ' のカメラ</div>';
+    var v = document.createElement('video');
+    v.className = 'cam'; v.autoplay = true; v.playsInline = true;
+    box.appendChild(v);
+    p.camBox = box;
+    $('camGrid').appendChild(box);
+    log(p.name + ' のカメラ映像が届きました');
+  }
+  var v = p.camBox.querySelector('video');
+  if (v.srcObject !== stream) v.srcObject = stream;
+}
+$('camStartBtn').addEventListener('click', async function () {
+  $('camErr').textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('camErr').textContent = 'このブラウザではカメラを使えません。';
+    return;
+  }
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+  } catch (e) {
+    $('camErr').textContent = 'カメラの許可が得られませんでした: ' + e.message;
+    log('カメラ開始失敗: ' + e.message);
+    return;
+  }
+  showLocalCamera();
+  peers.forEach(function (p) {
+    localStream.getTracks().forEach(function (track) {
+      camSenders.push({ peerId: p.id, sender: p.pc.addTrack(track, localStream) });
+    });
+  });
+  $('camStartBtn').disabled = true;
+  $('camStopBtn').disabled = false;
+  log('カメラを開始しました');
+});
+$('camStopBtn').addEventListener('click', function () {
+  camSenders.forEach(function (s) {
+    var p = peers.get(s.peerId);
+    if (p) { try { p.pc.removeTrack(s.sender); } catch (e) {} }
+  });
+  camSenders = [];
+  if (localStream) { localStream.getTracks().forEach(function (t) { t.stop(); }); localStream = null; }
+  var box = $('localCamBox');
+  if (box) box.remove();
+  $('camStartBtn').disabled = false;
+  $('camStopBtn').disabled = true;
+  log('カメラを停止しました');
+});
+
+/* ============ ステージとリモコン ============ */
+var cursorPos = { x: 50, y: 50 };
+function renderCursor() {
+  var d = $('cursorDot');
+  d.style.left = cursorPos.x + '%';
+  d.style.top = cursorPos.y + '%';
+}
+function applyRemote(obj, fromName) {
+  var a = obj.action;
+  if (a === 'cursor-move') {
+    cursorPos.x = Math.max(0, Math.min(100, cursorPos.x + (obj.dx || 0) * 4));
+    cursorPos.y = Math.max(0, Math.min(100, cursorPos.y + (obj.dy || 0) * 4));
+    renderCursor();
+  } else if (a === 'cursor-click') {
+    var d = $('cursorDot');
+    d.classList.add('pulse');
+    setTimeout(function () { d.classList.remove('pulse'); }, 350);
+  } else if (a === 'memo') {
+    $('stageMemo').textContent = obj.text || '';
+  } else if (a === 'open-url') {
+    applyOpenUrl(obj.url || '');
+  } else if (a === 'media-play') {
+    var v = $('stageVideo');
+    if (v.style.display !== 'none' && v.src) { var pr = v.play(); if (pr) pr.catch(function () {}); }
+  } else if (a === 'media-pause') {
+    $('stageVideo').pause();
+  } else if (a === 'scroll-up') {
+    window.scrollBy({ top: -400, behavior: 'smooth' });
+  } else if (a === 'scroll-down') {
+    window.scrollBy({ top: 400, behavior: 'smooth' });
+  } else { return; }
+  toast(fromName + ' が操作しました');
+  log(fromName + ' がリモコン操作: ' + a);
+}
+function applyOpenUrl(url) {
+  if (!url) return;
+  var lower = url.toLowerCase().split('?')[0].split('#')[0];
+  var video = $('stageVideo');
+  var img = $('stageImage');
+  var link = $('stageLink');
+  video.style.display = 'none'; video.removeAttribute('src');
+  img.style.display = 'none'; img.removeAttribute('src');
+  link.innerHTML = '';
+  if (lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.mov')) {
+    video.src = url;
+    video.style.display = 'block';
+  } else if (/\.(png|jpe?g|gif|webp|svg)$/.test(lower)) {
+    img.src = url;
+    img.style.display = 'block';
+  } else {
+    var a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = '送られたURLを開く: ' + url;
+    link.appendChild(a);
+  }
+}
+function sendRemote(obj) {
+  if (targetPeerIds().length === 0) { toast('送信先の端末がいません'); return; }
+  obj.kind = 'remote';
+  sendAppAll(obj);
+}
+document.querySelectorAll('[data-cursor]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var parts = btn.getAttribute('data-cursor').split(',');
+    sendRemote({ action: 'cursor-move', dx: parseInt(parts[0], 10), dy: parseInt(parts[1], 10) });
+  });
+});
+$('cursorClickBtn').addEventListener('click', function () { sendRemote({ action: 'cursor-click' }); });
+$('remoteMemoBtn').addEventListener('click', function () {
+  var text = $('remoteMemo').value;
+  if (!text) { toast('メモを入力してください'); return; }
+  sendRemote({ action: 'memo', text: text });
+});
+$('remoteUrlBtn').addEventListener('click', function () {
+  var url = $('remoteUrl').value.trim();
+  if (!url) { toast('URLを入力してください'); return; }
+  sendRemote({ action: 'open-url', url: url });
+});
+$('remotePlayBtn').addEventListener('click', function () { sendRemote({ action: 'media-play' }); });
+$('remotePauseBtn').addEventListener('click', function () { sendRemote({ action: 'media-pause' }); });
+$('remoteScrollUpBtn').addEventListener('click', function () { sendRemote({ action: 'scroll-up' }); });
+$('remoteScrollDownBtn').addEventListener('click', function () { sendRemote({ action: 'scroll-down' }); });
+
+/* ============ 接続パネルの操作 ============ */
+$('joinBtn').addEventListener('click', function () { joinRoom($('roomInput').value); });
+$('joinAuto').addEventListener('click', function () { if (ipRoom) joinRoom(ipRoom); });
+$('roomInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') joinRoom($('roomInput').value); });
+$('nameApply').addEventListener('click', function () {
+  myName = $('myName').value.trim().slice(0, 32) || myName;
+  $('myName').value = myName;
+  localStorage.setItem('lanhub_name', myName);
+  if (currentRoom) wsSend({ type: 'update-name', name: myName });
+  toast('名前を変更しました');
+});
+$('copyInvite').addEventListener('click', function () {
+  if (!currentRoom) { toast('先に部屋に参加してください'); return; }
+  var url = location.origin + location.pathname + '?room=' + encodeURIComponent(currentRoom);
+  copyText(url);
+  log('招待リンク: ' + url);
+});
+var qRoom = new URLSearchParams(location.search).get('room');
+if (qRoom) $('roomInput').value = qRoom;
+
+renderCursor();
+renderPeers();
+connectWs();
+</script>
+</body>
+</html>

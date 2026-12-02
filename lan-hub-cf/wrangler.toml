@@ -1,0 +1,13 @@
+name = "lan-hub"
+pages_build_output_dir = "public"
+compatibility_date = "2025-01-01"
+
+# 部屋ごとの WebSocket 管理 (functions/ws.js の RoomDO クラス)
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDO"
+
+# 無料プラン対応: SQLite バックエンドの Durable Object
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]
